@@ -1,0 +1,38 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv/
+*.db
+*.sqlite
+.env
+.idea/
+.vscode/
+*.log
+alembic/versions/*.pyc
+
+# OS
+.DS_Store
+
+# Python tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+.coverage.*
+htmlcov/
+.python-version
+
+# Builds
+dist/
+build/
+site/
+
+# Alembic caches
+alembic/versions/__pycache__/
+
