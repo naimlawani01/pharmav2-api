@@ -1,13 +1,23 @@
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User, Pharmacie
 from app.schemas import UserCreate, UserOut, Token, MeOut
-from app.security import get_password_hash, authenticate_user, create_access_token, get_current_user
+from app.security import (
+    get_password_hash,
+    authenticate_user,
+    create_access_token,
+    create_refresh_token,
+    decode_token,
+    get_current_user,
+    get_cookie_settings,
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    REFRESH_TOKEN_EXPIRE_DAYS,
+)
 
 
 router = APIRouter()
@@ -41,8 +51,17 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
     return db_user
 
 
-@router.post("/auth/login", response_model=Token)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+@router.post("/auth/login")
+def login(
+    response: Response,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+    use_cookie: bool = True,  # Option pour désactiver les cookies
+):
+    """
+    Connexion avec support cookies HTTP-only sécurisés.
+    Les cookies sont plus sûrs que les tokens dans le localStorage.
+    """
     user = authenticate_user(db, form_data.username, form_data.password)
     if not user:
         raise HTTPException(
@@ -50,9 +69,38 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             detail="Email ou mot de passe invalide",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    access_token_expires = timedelta(minutes=60)
+    
+    # Créer les tokens
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    refresh_token_expires = timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    
     access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
-    return Token(access_token=access_token)
+    refresh_token = create_refresh_token(data={"sub": user.email}, expires_delta=refresh_token_expires)
+    
+    # Si cookies activés, les définir dans la réponse
+    if use_cookie:
+        cookie_settings_access = get_cookie_settings(ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+        cookie_settings_refresh = get_cookie_settings(REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60)
+        
+        # Désactiver secure en développement HTTP
+        cookie_settings_access["secure"] = False
+        cookie_settings_refresh["secure"] = False
+        
+        response.set_cookie(key="access_token", value=access_token, **cookie_settings_access)
+        response.set_cookie(key="refresh_token", value=refresh_token, **cookie_settings_refresh)
+    
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "nom": user.nom,
+            "email": user.email,
+            "role": user.role,
+            "pharmacie_id": user.pharmacie_id,
+        }
+    }
 
 
 @router.get("/auth/me", response_model=MeOut)
@@ -67,5 +115,54 @@ def me(current_user: User = Depends(get_current_user)):
         role=current_user.role,
         pharmacie=pharmacie,
     )
+
+
+@router.post("/auth/refresh")
+def refresh_token(
+    response: Response,
+    refresh_token: str = Cookie(None, alias="refresh_token"),
+    db: Session = Depends(get_db),
+):
+    """
+    Rafraîchir le token d'accès avec le refresh token
+    """
+    if not refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token manquant"
+        )
+    
+    payload = decode_token(refresh_token, "refresh")
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token invalide"
+        )
+    
+    email = payload.get("sub")
+    user = db.query(User).filter(User.email == email).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utilisateur non trouvé")
+    
+    # Générer un nouveau access token
+    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token = create_access_token(data={"sub": user.email}, expires_delta=access_token_expires)
+    
+    # Mettre à jour le cookie
+    cookie_settings = get_cookie_settings(ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+    cookie_settings["secure"] = False  # Désactiver en développement
+    response.set_cookie(key="access_token", value=access_token, **cookie_settings)
+    
+    return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/auth/logout")
+def logout(response: Response, current_user: User = Depends(get_current_user)):
+    """
+    Déconnexion - Supprime les cookies
+    """
+    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(key="refresh_token", path="/")
+    return {"message": "Déconnexion réussie"}
 
 

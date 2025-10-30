@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator
 from typing import Optional
 from datetime import datetime
 
@@ -113,6 +113,26 @@ class UserCreate(BaseModel):
     mot_de_passe: str
     role: str = "client"
     pharmacie_id: Optional[int] = None
+    
+    @field_validator('mot_de_passe')
+    @classmethod
+    def validate_password_length(cls, v: str) -> str:
+        """Valider la longueur du mot de passe (bcrypt max 72 bytes)"""
+        max_bytes = 72
+        if len(v.encode('utf-8')) > max_bytes:
+            raise ValueError(f"Le mot de passe ne peut pas dépasser {max_bytes} bytes (environ 72 caractères ASCII)")
+        return v
+    
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "nom": "John Doe",
+                "email": "john@example.com",
+                "mot_de_passe": "Secret123!",
+                "role": "client",
+                "pharmacie_id": None
+            }
+        }
 
 
 class UserLogin(BaseModel):

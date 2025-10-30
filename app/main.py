@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.database import engine, Base
+from app.database import engine, Base, settings
 from app.routers import produits, pharmacies, recherche, stocks
 from app.routers import auth
 
@@ -13,11 +13,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Configuration CORS pour permettre les requêtes depuis un frontend
+# Configuration CORS pour permettre les requêtes depuis un frontend (via env)
+origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+allow_credentials = True
+if origins == ["*"]:
+    allow_credentials = False
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # En production, remplacer par les origines spécifiques
-    allow_credentials=True,
+    allow_origins=origins,
+    allow_credentials=allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )

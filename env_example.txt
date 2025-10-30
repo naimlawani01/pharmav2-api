@@ -1,7 +1,0 @@
-# Database Configuration
-DATABASE_URL=postgresql://pharmacy_user:pharmacy_password@localhost:5432/pharmacy_db
-
-# API Configuration (optional)
-API_HOST=0.0.0.0
-API_PORT=8000
-

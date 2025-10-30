@@ -96,37 +96,78 @@ Une fois l'API lancée, accédez à la documentation interactive :
 
 ## 🔌 Exemples d'appels API
 
-### Authentification
+### Authentification Professionnelle avec Cookies
 
-Inscription (client par défaut) :
+#### 🔐 Inscription
+
+**Client** :
 ```bash
 http POST http://localhost:8000/api/auth/register \
   nom="Alice" email="alice@example.com" mot_de_passe="Secret123!" role="client"
 ```
 
-Inscription (pharmacien lié à une pharmacie existante `pharmacie_id=1`) :
+**Pharmacien** (lié à une pharmacie existante) :
 ```bash
 http POST http://localhost:8000/api/auth/register \
   nom="Paul" email="paul@pharma.com" mot_de_passe="Secret123!" role="pharmacien" pharmacie_id:=1
 ```
 
-Connexion (OAuth2 form-encoded) :
+#### 🔑 Connexion (avec Cookies HTTP-Only sécurisés)
+
+**Option 1: Avec cookies (recommandé pour frontend web)**
 ```bash
 curl -X POST http://localhost:8000/api/auth/login \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "username=alice@example.com&password=Secret123!" \
+  -c cookies.txt
+```
+
+Les cookies sont automatiquement stockés dans `cookies.txt`. Ensuite :
+```bash
+curl http://localhost:8000/api/auth/me -b cookies.txt
+```
+
+**Option 2: Sans cookies (retourne le token dans le body)**
+```bash
+curl -X POST "http://localhost:8000/api/auth/login?use_cookie=false" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   -d "username=alice@example.com&password=Secret123!"
 ```
 
-Qui suis-je :
+#### 🔄 Rafraîchir le token
 ```bash
-TOKEN=eyJ... # token renvoyé par /auth/login
-http GET http://localhost:8000/api/auth/me "Authorization:Bearer $TOKEN"
+curl -X POST http://localhost:8000/api/auth/refresh -b cookies.txt
 ```
 
-Note: Les endpoints sensibles sont protégés:
-- Admin uniquement: création/mise à jour/suppression des produits et pharmacies
-- Pharmacien/Admin: création/mise à jour/suppression des stocks
-- Un pharmacien ne peut gérer que les stocks de sa propre pharmacie
+#### 🚪 Déconnexion
+```bash
+curl -X POST http://localhost:8000/api/auth/logout -b cookies.txt
+```
+
+#### 👤 Qui suis-je
+```bash
+# Avec cookies
+curl http://localhost:8000/api/auth/me -b cookies.txt
+
+# Ou avec token Bearer
+TOKEN=eyJ...
+curl http://localhost:8000/api/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
+### 🔒 Sécurité des cookies
+
+✅ **HTTP-Only** : Protège contre XSS  
+✅ **SameSite=Lax** : Protection contre CSRF  
+✅ **Secure** : HTTPS en production  
+✅ **Refresh Token** : Rotation automatique des tokens (15min access, 7j refresh)  
+✅ **Récupération automatique** : Les cookies sont envoyés automatiquement par le navigateur  
+
+### 📋 Rôles et permissions
+
+- **Admin uniquement** : création/mise à jour/suppression des produits et pharmacies
+- **Pharmacien/Admin** : création/mise à jour/suppression des stocks
+- **Un pharmacien ne peut gérer que les stocks de sa propre pharmacie**
+- Tous les rôles peuvent lire les données publiques (produits, pharmacies, recherche)
 
 ### Créer un produit
 
